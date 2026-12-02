@@ -9,7 +9,8 @@ import {
   LEAF_TEXT,
   findThreadRange,
 } from "@defensestation/y-comments-prosemirror";
-import type { EditorState } from "prosemirror-state";
+import type { Node as PMNode } from "prosemirror-model";
+import type { EditorState, Transaction } from "prosemirror-state";
 import { useCallback } from "react";
 import { useCommentsOr, type AnyBlockNoteEditor, type CommentsContextValue } from "./context.js";
 
@@ -83,14 +84,34 @@ export function useSuggestion(thread: Thread, comments?: CommentsContextValue | 
   return { suggestion, pending, canAccept, canReject, ready, blocked, accept, reject };
 }
 
-/** Whether a selection can be suggested on: some text, within one block. */
+/**
+ * Whether a selection can be suggested on: text, within one block or across
+ * several. Not across table cells or block-level atoms (images, embeds): a
+ * plain-text replacement cannot rebuild those.
+ */
 export function canSuggestOn(state: EditorState, from: number, to: number): boolean {
   if (from >= to) {
     return false;
   }
   const $from = state.doc.resolve(from);
   const $to = state.doc.resolve(to);
-  return $from.sameParent($to) && $from.parent.isTextblock;
+  if (!$from.parent.isTextblock || !$to.parent.isTextblock) {
+    return false;
+  }
+  if ($from.sameParent($to)) {
+    return true;
+  }
+  let structural = false;
+  state.doc.nodesBetween(from, to, (node: PMNode) => {
+    if (structural) {
+      return false;
+    }
+    if (node.type.spec.tableRole !== undefined || (node.isBlock && node.isAtom)) {
+      structural = true;
+    }
+    return !structural;
+  });
+  return !structural;
 }
 
 /** Whether the store offers suggestions to this user at all. */
@@ -150,9 +171,48 @@ function applyReplacement(
       "The suggestion was accepted, but the text changed meanwhile: make the edit by hand."
     );
   }
-  const tr =
-    replacement.length > 0
-      ? state.tr.insertText(replacement, live.from, live.to)
-      : state.tr.delete(live.from, live.to);
-  view.dispatch(tr.scrollIntoView());
+  view.dispatch(replaceText(state.tr, live, replacement).scrollIntoView());
+}
+
+/**
+ * Puts `replacement` in place of `range`, one block per line: the first line
+ * where the range starts, each further line in a block split off after it,
+ * and what followed the range after the last line. A range across blocks
+ * joins them first, as deleting across them does.
+ */
+export function replaceText(tr: Transaction, range: Range, replacement: string): Transaction {
+  const [first, ...rest] = replacement.split("\n");
+  if (first.length > 0) {
+    tr.insertText(first, range.from, range.to);
+  } else {
+    tr.delete(range.from, range.to);
+  }
+  let pos = range.from + first.length;
+  for (const line of rest) {
+    const depth = splitBlock(tr, pos);
+    pos += 2 * depth; // past the closing and opening tokens of each split level
+    if (line.length > 0) {
+      tr.insertText(line, pos);
+      pos += line.length;
+    }
+  }
+  return tr;
+}
+
+/**
+ * Splits the block at `pos` at the shallowest depth the schema allows: the
+ * paragraph alone in a plain document, the paragraph and its block
+ * container in BlockNote. Returns the depth split.
+ */
+function splitBlock(tr: Transaction, pos: number): number {
+  const maxDepth = tr.doc.resolve(pos).depth;
+  for (let depth = 1; depth <= maxDepth; depth++) {
+    try {
+      tr.split(pos, depth);
+      return depth;
+    } catch {
+      // the schema does not allow two of these here; split one level deeper
+    }
+  }
+  throw new Error("The suggested text can't be split into paragraphs here.");
 }
