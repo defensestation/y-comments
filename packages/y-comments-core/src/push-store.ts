@@ -1,4 +1,4 @@
-import type { ThreadStore, ThreadStoreAuth } from "./store.js";
+import type { CreateThreadInput, ThreadStore, ThreadStoreAuth } from "./store.js";
 import type { Anchor, Comment, CommentBody, Thread } from "./types.js";
 
 /**
@@ -40,6 +40,8 @@ export interface PushThreadStoreOptions {
 export class PushThreadStore implements ThreadStore {
   readonly auth: ThreadStoreAuth;
   readonly updateAnchor?: (input: { threadId: string; anchor: Anchor }) => Promise<void>;
+  readonly acceptSuggestion?: (input: { threadId: string }) => Promise<void>;
+  readonly rejectSuggestion?: (input: { threadId: string }) => Promise<void>;
 
   private readonly base: ThreadStore;
   private readonly transport: PushTransport;
@@ -54,13 +56,23 @@ export class PushThreadStore implements ThreadStore {
     if (base.updateAnchor) {
       this.updateAnchor = (input) => this.base.updateAnchor!(input);
     }
+    if (base.acceptSuggestion && base.rejectSuggestion) {
+      this.acceptSuggestion = async (input) => {
+        await this.base.acceptSuggestion!(input);
+        this.refreshSubscribers();
+      };
+      this.rejectSuggestion = async (input) => {
+        await this.base.rejectSuggestion!(input);
+        this.refreshSubscribers();
+      };
+    }
   }
 
   getThreads(docId: string): Promise<Thread[]> {
     return this.base.getThreads(docId);
   }
 
-  async createThread(input: { docId: string; anchor: Anchor; body: CommentBody }): Promise<Thread> {
+  async createThread(input: CreateThreadInput): Promise<Thread> {
     const thread = await this.base.createThread(input);
     this.refreshSubscribers();
     return thread;

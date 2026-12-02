@@ -13,6 +13,7 @@ import { createDocAdapter } from "./doc-adapter.js";
 export const DEFAULT_HIGHLIGHT_CLASS = "y-comments-highlight";
 export const DEFAULT_ACTIVE_CLASS = "y-comments-active";
 export const DEFAULT_PENDING_CLASS = "y-comments-pending";
+export const DEFAULT_SUGGESTION_CLASS = "y-comments-suggestion";
 export const DEFAULT_DEBOUNCE_MS = 150;
 
 export interface PendingRange {
@@ -59,6 +60,8 @@ export interface YCommentsPluginOptions {
   highlightClass?: string;
   activeClass?: string;
   pendingClass?: string;
+  /** Added, beside highlightClass, to text a pending suggestion would replace. */
+  suggestionClass?: string;
 }
 
 function buildDecorations(
@@ -69,7 +72,8 @@ function buildDecorations(
   pendingRange: PendingRange | null,
   highlightClass: string,
   activeClass: string,
-  pendingClass: string
+  pendingClass: string,
+  suggestionClass: string
 ): DecorationSet {
   const decorations: Decoration[] = [];
   if (pendingRange && pendingRange.from < pendingRange.to) {
@@ -97,11 +101,21 @@ function buildDecorations(
       continue;
     }
     const active = thread.id === selectedThreadId;
+    const classes = [highlightClass];
+    if (thread.suggestion?.state === "pending") {
+      classes.push(suggestionClass);
+    }
+    if (active) {
+      classes.push(activeClass);
+    }
     decorations.push(
-      Decoration.inline(from, to, {
-        class: active ? `${highlightClass} ${activeClass}` : highlightClass,
-        "data-thread-id": thread.id,
-      })
+      Decoration.inline(
+        from,
+        to,
+        { class: classes.join(" "), "data-thread-id": thread.id },
+        // findThreadRange looks a thread's highlight up by this spec.
+        { threadId: thread.id }
+      )
     );
   }
   return DecorationSet.create(doc, decorations);
@@ -141,6 +155,7 @@ export function yCommentsPlugin(options: YCommentsPluginOptions = {}): Plugin<YC
   const highlightClass = options.highlightClass ?? DEFAULT_HIGHLIGHT_CLASS;
   const activeClass = options.activeClass ?? DEFAULT_ACTIVE_CLASS;
   const pendingClass = options.pendingClass ?? DEFAULT_PENDING_CLASS;
+  const suggestionClass = options.suggestionClass ?? DEFAULT_SUGGESTION_CLASS;
 
   const rebuild = (state: YCommentsState, doc: PMNode): DecorationSet =>
     buildDecorations(
@@ -151,7 +166,8 @@ export function yCommentsPlugin(options: YCommentsPluginOptions = {}): Plugin<YC
       state.pendingRange,
       highlightClass,
       activeClass,
-      pendingClass
+      pendingClass,
+      suggestionClass
     );
 
   return new Plugin<YCommentsState>({
@@ -359,4 +375,16 @@ export function getSelectedThreadId(state: EditorState): string | null {
 
 export function getThreads(state: EditorState): Thread[] {
   return yCommentsPluginKey.getState(state)?.threads ?? [];
+}
+
+/**
+ * Where an open thread's highlight is now, as document positions, or null
+ * when it has none (resolved, or its text could not be found). Highlights
+ * are mapped through every transaction, so this is current even between
+ * re-resolution passes. Accepting a suggestion edits exactly this range.
+ */
+export function findThreadRange(state: EditorState, threadId: string): PendingRange | null {
+  const decorations = yCommentsPluginKey.getState(state)?.decorations;
+  const found = decorations?.find(undefined, undefined, (spec) => spec.threadId === threadId)[0];
+  return found && found.from < found.to ? { from: found.from, to: found.to } : null;
 }
