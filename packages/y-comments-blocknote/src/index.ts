@@ -2,6 +2,7 @@ export {
   CommentsProvider,
   useComments,
   createCommentsExtension,
+  MAX_REPLACEMENT_LENGTH,
   type ComposerMode,
   type ComposerState,
   type CommentsProviderProps,
@@ -13,7 +14,6 @@ export {
   useSuggestion,
   canSuggest,
   canSuggestOn,
-  MAX_REPLACEMENT_LENGTH,
   type SuggestionControls,
 } from "./suggestion.js";
 export { FloatingComposer } from "./components/FloatingComposer.js";

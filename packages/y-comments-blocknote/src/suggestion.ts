@@ -13,9 +13,6 @@ import type { EditorState } from "prosemirror-state";
 import { useCallback } from "react";
 import { useCommentsOr, type AnyBlockNoteEditor, type CommentsContextValue } from "./context.js";
 
-/** The most text a suggestion may put in place of the selection. */
-export const MAX_REPLACEMENT_LENGTH = 4000;
-
 export interface SuggestionControls {
   /** The thread's suggested edit; undefined for a plain comment thread. */
   suggestion: Suggestion | undefined;

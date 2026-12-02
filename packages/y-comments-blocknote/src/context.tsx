@@ -47,6 +47,8 @@ export interface CommentsContextValue {
   openComposer: (mode?: ComposerMode) => void;
   closeComposer: () => void;
   users: Map<string, User>;
+  /** The most characters a suggested edit may put in place of the selection. */
+  maxReplacementLength: number;
   /** Ask the provider to resolve (and cache) these user ids. */
   requestUsers: (userIds: string[]) => void;
 }
@@ -58,6 +60,9 @@ export interface ComposerState {
   to: number;
   mode: ComposerMode;
 }
+
+/** Default for CommentsProviderProps.maxReplacementLength. */
+export const MAX_REPLACEMENT_LENGTH = 4000;
 
 const CommentsContext = createContext<CommentsContextValue | null>(null);
 
@@ -123,6 +128,11 @@ export interface CommentsProviderProps {
    * it writes to the store on read. See the README before enabling.
    */
   selfHeal?: boolean;
+  /**
+   * The most characters a suggested edit may put in place of the selection;
+   * match your backend's limit. Default 4000.
+   */
+  maxReplacementLength?: number;
   children: ReactNode;
 }
 
@@ -136,6 +146,7 @@ export interface CommentsProviderProps {
  */
 export function CommentsProvider(props: CommentsProviderProps) {
   const { editor, store, docId, resolveUsers, selfHeal } = props;
+  const maxReplacementLength = props.maxReplacementLength ?? MAX_REPLACEMENT_LENGTH;
 
   const [threads, setThreadsState] = useState<Thread[]>([]);
   const [resolutions, setResolutions] = useState<Map<string, Resolution>>(new Map());
@@ -316,6 +327,7 @@ export function CommentsProvider(props: CommentsProviderProps) {
       openComposer,
       closeComposer,
       users,
+      maxReplacementLength,
       requestUsers,
     }),
     [
@@ -330,6 +342,7 @@ export function CommentsProvider(props: CommentsProviderProps) {
       openComposer,
       closeComposer,
       users,
+      maxReplacementLength,
       requestUsers,
     ]
   );
