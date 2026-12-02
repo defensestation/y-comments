@@ -7,6 +7,7 @@ import {
   CommentsProvider,
   FloatingComposer,
   canSuggestOn,
+  createCommentsExtension,
   ThreadsSidebar,
   useComments,
   type CommentsContextValue,
@@ -45,6 +46,17 @@ async function clickAccept() {
     expect((screen.getByRole("button", { name: "Accept" }) as HTMLButtonElement).disabled).toBe(false)
   );
   await userEvent.setup().click(screen.getByRole("button", { name: "Accept" }));
+}
+
+/**
+ * What clicking `element` in the editor does, minus the browser's
+ * hit-testing jsdom lacks: the editor's click handlers see it as the target.
+ */
+function clickOn(element: HTMLElement) {
+  const view = handle.editor.prosemirrorView;
+  const event = new MouseEvent("click", { bubbles: true });
+  Object.defineProperty(event, "target", { value: element });
+  view.someProp("handleClick", (handler) => handler(view, view.posAtDOM(element, 0), event));
 }
 
 function blockTexts(): string[] {
@@ -199,5 +211,52 @@ describe("suggested edits", () => {
 
     await clickAccept();
     await waitFor(() => expect(blockTexts()).toEqual(["first and paragraph"]));
+  });
+
+  it("shows a pending suggestion's text after the text it replaces, display only", async () => {
+    handle = await createCollabEditor(["the quick brown fox"]);
+    const store = storeAs("ed", "editor");
+    await mount(store);
+    const thread = await suggest(store, "brown", "red");
+
+    const insert = await waitFor(() => {
+      const element = document.querySelector<HTMLElement>(".y-comments-suggestion-insert");
+      expect(element).not.toBeNull();
+      return element!;
+    });
+    expect(insert.textContent).toBe("red");
+    const struck = document.querySelector(".y-comments-suggestion");
+    expect(struck?.textContent).toBe("brown");
+    // drawn beside the text, never written into it
+    expect(paragraphText()).toBe("the quick brown fox");
+
+    clickOn(insert);
+    await waitFor(() => expect(ctx.selectedThreadId).toBe(thread.id));
+  });
+
+  it("keeps following the plugin when BlockNote replaces the editor view", async () => {
+    const store = storeAs("ed", "editor");
+    handle = await createCollabEditor(["the quick brown fox"], [createCommentsExtension({ store })]);
+    await mount(store);
+    await suggest(store, "brown", "red");
+    await waitFor(() => expect(ctx.resolutions.size).toBe(1));
+
+    // what turning editable after mounting does: a new view on the same editor
+    const old = handle.editor.prosemirrorView;
+    const element = document.createElement("div");
+    document.body.appendChild(element);
+    handle.editor.unmount();
+    handle.editor.mount(element);
+    expect(handle.editor.prosemirrorView).not.toBe(old);
+
+    const [thread] = await store.getThreads("doc1");
+    const highlight = await waitFor(() => {
+      const found = element.querySelector<HTMLElement>(`[data-thread-id="${thread.id}"]`);
+      expect(found).not.toBeNull();
+      return found!;
+    });
+    clickOn(highlight);
+    await waitFor(() => expect(ctx.selectedThreadId).toBe(thread.id));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Accept" })).toBeDefined());
   });
 });

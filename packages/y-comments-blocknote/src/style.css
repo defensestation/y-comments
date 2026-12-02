@@ -4,6 +4,10 @@
    re-skin. */
 
 :root {
+  --y-comments-deleted: #c5221f;
+  --y-comments-inserted: #137333;
+  --y-comments-inserted-bg: rgba(19, 115, 51, 0.08);
+  --y-comments-suggestion-active-bg: rgba(252, 188, 3, 0.25);
   --y-comments-highlight-bg: rgba(252, 188, 3, 0.35);
   --y-comments-highlight-active-bg: rgba(252, 188, 3, 0.6);
   --y-comments-bg: var(--bn-colors-menu-background, #ffffff);
@@ -24,8 +28,10 @@
    <html> or your app root), typically alongside BlockNoteView's
    theme="dark". */
 [data-y-comments-theme="dark"] {
-  --y-comments-deleted: #f1948a;
-  --y-comments-inserted: #7dcea0;
+  --y-comments-deleted: #f28b82;
+  --y-comments-inserted: #81c995;
+  --y-comments-inserted-bg: rgba(129, 201, 149, 0.12);
+  --y-comments-suggestion-active-bg: rgba(252, 188, 3, 0.18);
   --y-comments-bg: var(--bn-colors-menu-background, #1f1f1f);
   --y-comments-text: var(--bn-colors-menu-text, #cfcfcf);
   --y-comments-border: var(--bn-colors-border, #353535);
@@ -373,12 +379,30 @@
 }
 
 /* Suggested edits */
-/* Same palette as comments, so it suits light and dark themes alike; the
-   dashed underline tells a suggestion from a comment. Override with
-   --y-comments-suggestion-bg / --y-comments-suggestion-border. */
+/* Pending suggestions read like suggesting mode: the text it would replace
+   struck through, the suggested text after it. Re-skin with
+   --y-comments-deleted / --y-comments-inserted (and their -bg). */
 .y-comments-highlight.y-comments-suggestion {
-  background: var(--y-comments-suggestion-bg, var(--y-comments-highlight-bg));
-  border-bottom: 2px dashed var(--y-comments-suggestion-border, var(--y-comments-highlight-active-bg));
+  background: var(--y-comments-deleted-bg, transparent);
+  border-bottom: none;
+  color: var(--y-comments-deleted);
+  text-decoration: line-through;
+  text-decoration-color: var(--y-comments-deleted);
+}
+
+.y-comments-suggestion-insert {
+  color: var(--y-comments-inserted);
+  background: var(--y-comments-inserted-bg);
+  border-radius: 2px;
+  white-space: pre-wrap;
+  cursor: pointer;
+}
+
+.y-comments-highlight.y-comments-suggestion.y-comments-active,
+.y-comments-highlight.y-comments-suggestion:hover,
+.y-comments-suggestion-insert.y-comments-active,
+.y-comments-suggestion-insert:hover {
+  background: var(--y-comments-suggestion-active-bg);
 }
 
 .y-comments-suggestion-label {

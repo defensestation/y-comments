@@ -195,7 +195,16 @@ export function CommentsProvider(props: CommentsProviderProps) {
         | undefined;
       if (extension?.subscribe) {
         unsubscribePlugin = extension.subscribe(() => {
-          const state = yCommentsPluginKey.getState(view.state);
+          // Read the view the editor has now: BlockNote replaces it, for
+          // instance when the editor turns editable after mounting, and the
+          // one captured above would go on reporting its old state.
+          let current: EditorView;
+          try {
+            current = editor.prosemirrorView;
+          } catch {
+            return; // between views
+          }
+          const state = yCommentsPluginKey.getState(current.state);
           setSelectedThreadId(state?.selectedThreadId ?? null);
           setResolutions(new Map(state?.resolutions ?? []));
         });
