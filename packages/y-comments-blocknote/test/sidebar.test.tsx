@@ -158,10 +158,15 @@ describe("ThreadsSidebar", () => {
     const thread = await seedThread(store, "doc1", "alpha", "first version");
     await store.addComment({ threadId: thread.id, body: { text: "second comment" } });
     await waitFor(() => expect(screen.getByText("second comment")).toBeDefined());
+    // The card moves into document order once its anchor first resolves, and
+    // remounts; editing before then would be lost with the old card.
+    await waitFor(() =>
+      expect(yCommentsPluginKey.getState(handle.editor.prosemirrorState)?.resolutions.has(thread.id)).toBe(true)
+    );
 
     // Escape cancels without saving
     await user.click(screen.getAllByLabelText("Edit comment")[0]);
-    let editBox = screen.getByDisplayValue("first version");
+    let editBox = await screen.findByDisplayValue("first version");
     fireEvent.change(editBox, { target: { value: "discarded" } });
     fireEvent.keyDown(editBox, { key: "Escape" });
     expect(screen.getByText("first version")).toBeDefined();
@@ -169,7 +174,7 @@ describe("ThreadsSidebar", () => {
 
     // Enter saves and marks the comment edited
     await user.click(screen.getAllByLabelText("Edit comment")[0]);
-    editBox = screen.getByDisplayValue("first version");
+    editBox = await screen.findByDisplayValue("first version");
     fireEvent.change(editBox, { target: { value: "second version" } });
     fireEvent.keyDown(editBox, { key: "Enter" });
     await waitFor(() => expect(screen.getByText("second version")).toBeDefined());

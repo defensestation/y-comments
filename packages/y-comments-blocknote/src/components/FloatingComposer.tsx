@@ -16,6 +16,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
 import { useComments } from "../context.js";
+import { canSuggestOn } from "../suggestion.js";
 import { OFFSCREEN_RECT } from "./floating-utils.js";
 
 /**
@@ -24,10 +25,17 @@ import { OFFSCREEN_RECT } from "./floating-utils.js";
  *
  * On submit: build a relative-position anchor from the selection, create the
  * thread in the store, select it. The document is never touched.
+ *
+ * Opened in "suggest" mode, it asks for the text to put in place of the
+ * selection (prefilled with it) and an optional note, and opens the thread as
+ * a suggested edit. An editor applies it later, from the thread.
  */
 export function FloatingComposer() {
-  const { editor, store, docId, composer, closeComposer, selectThread } = useComments();
+  const { editor, store, docId, composer, closeComposer, selectThread, maxReplacementLength } = useComments();
   const [text, setText] = useState("");
+  const [replacement, setReplacement] = useState("");
+  const [quoted, setQuoted] = useState("");
+  const suggesting = composer?.mode === "suggest";
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -75,7 +83,17 @@ export function FloatingComposer() {
   useEffect(() => {
     setText("");
     setError(null);
-  }, [composer]);
+    let selected = "";
+    if (composer !== null) {
+      try {
+        selected = editor.prosemirrorState.doc.textBetween(composer.from, composer.to, "\n");
+      } catch {
+        // not mounted
+      }
+    }
+    setQuoted(selected);
+    setReplacement(selected);
+  }, [composer, editor]);
 
   // The popover mounts with visibility:hidden until floating-ui positions
   // it, and hidden elements refuse focus — so autoFocus never fires. Focus
@@ -116,21 +134,34 @@ export function FloatingComposer() {
     if (composer === null) {
       return;
     }
-    const body = text.trim();
-    if (body.length === 0) {
+    const note = text.trim();
+    if (suggesting ? replacement === quoted : note.length === 0) {
       return;
     }
     let anchor;
     try {
       const view = editor.prosemirrorView;
+      if (suggesting && !canSuggestOn(view.state, composer.from, composer.to)) {
+        setError("Select text within one paragraph to suggest an edit.");
+        return;
+      }
       anchor = anchorFromRange(view.state, composer.from, composer.to);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
       return;
     }
+    // The root comment explains the suggestion; a short default if no note.
+    const body = suggesting
+      ? note || (replacement.length > 0 ? "Suggested an edit." : "Suggested deleting this text.")
+      : note;
     setBusy(true);
     store
-      .createThread({ docId, anchor, body: { text: body } })
+      .createThread({
+        docId,
+        anchor,
+        body: { text: body },
+        ...(suggesting && { suggestion: { replacement } }),
+      })
       .then((thread) => {
         setBusy(false);
         closeComposer();
@@ -140,11 +171,11 @@ export function FloatingComposer() {
         setBusy(false);
         setError(
           err instanceof Error
-            ? `Couldn't create the comment: ${err.message}`
-            : "Couldn't create the comment — check the connection and try again."
+            ? `Couldn't save the ${suggesting ? "suggestion" : "comment"}: ${err.message}`
+            : `Couldn't save the ${suggesting ? "suggestion" : "comment"} — check the connection and try again.`
         );
       });
-  }, [composer, text, editor, store, docId, closeComposer, selectThread]);
+  }, [composer, suggesting, text, replacement, quoted, editor, store, docId, closeComposer, selectThread]);
 
   const onSubmit = useCallback(
     (e: FormEvent) => {
@@ -180,14 +211,31 @@ export function FloatingComposer() {
       data-y-comments-composer
     >
       <form className="y-comments-composer" onSubmit={onSubmit}>
+        {suggesting && (
+          <>
+            <div className="y-comments-suggestion-label">Replace with</div>
+            <textarea
+              ref={textareaRef}
+              className="y-comments-input"
+              aria-label="Suggested text"
+              placeholder="Leave empty to suggest deleting it"
+              value={replacement}
+              maxLength={maxReplacementLength}
+              onChange={(e) => setReplacement(e.target.value)}
+              onKeyDown={onTextareaKeyDown}
+              rows={2}
+            />
+          </>
+        )}
         <textarea
-          ref={textareaRef}
+          ref={suggesting ? undefined : textareaRef}
           className="y-comments-input"
-          placeholder="Add a comment…"
+          aria-label={suggesting ? "Why (optional)" : "Comment"}
+          placeholder={suggesting ? "Why? (optional)" : "Add a comment…"}
           value={text}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={onTextareaKeyDown}
-          rows={2}
+          rows={suggesting ? 1 : 2}
         />
         {error && (
           <div className="y-comments-error" role="alert">
@@ -201,9 +249,9 @@ export function FloatingComposer() {
           <button
             type="submit"
             className="y-comments-button y-comments-button-primary"
-            disabled={text.trim().length === 0 || busy}
+            disabled={(suggesting ? replacement === quoted : text.trim().length === 0) || busy}
           >
-            {busy ? "Saving…" : "Comment"}
+            {busy ? "Saving…" : suggesting ? "Suggest" : "Comment"}
           </button>
         </div>
       </form>

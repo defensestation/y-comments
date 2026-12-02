@@ -2,7 +2,7 @@
   "name": "@defensestation/y-comments-core",
   "description": "Editor-agnostic core for decoration-anchored comments on Yjs documents: thread data model, ThreadStore interface, quote matching and the anchor resolution fallback chain.",
   "keywords": ["yjs", "comments", "annotations", "crdt"],
-  "version": "1.0.0",
+  "version": "1.1.0",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -21,7 +21,7 @@
     "yjs": "^13.6.0"
   },
   "devDependencies": {
-    "yjs": "^13.6.31"
+    "yjs": "^13.6.33"
   },
   "repository": {
     "type": "git",

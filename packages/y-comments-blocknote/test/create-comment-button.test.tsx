@@ -103,7 +103,7 @@ describe("CreateCommentButton", () => {
     await waitFor(() => expect(button().disabled).toBe(false));
 
     await user.click(button());
-    expect(ctx.composer).toEqual({ from: range.from, to: range.to });
+    expect(ctx.composer).toEqual({ from: range.from, to: range.to, mode: "comment" });
     const input = await screen.findByPlaceholderText("Add a comment…");
     await waitFor(() => expect(document.activeElement).toBe(input));
   });

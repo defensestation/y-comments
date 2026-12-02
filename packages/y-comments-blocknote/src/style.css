@@ -369,3 +369,49 @@
   opacity: 0.6;
   font-style: italic;
 }
+
+/* Suggested edits */
+.y-comments-highlight.y-comments-suggestion {
+  background: var(--y-comments-suggestion-bg, rgba(48, 123, 246, 0.14));
+  border-bottom: 2px dashed var(--y-comments-accent);
+}
+
+.y-comments-suggestion-label {
+  font-size: 12px;
+  opacity: 0.7;
+}
+
+.y-comments-suggestion-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 4px 0 8px;
+}
+
+.y-comments-suggestion-diff {
+  border-left: 3px solid var(--y-comments-accent);
+  padding: 2px 8px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.y-comments-suggestion-diff del {
+  color: var(--y-comments-deleted, #c0392b);
+  text-decoration: line-through;
+}
+
+.y-comments-suggestion-diff ins {
+  color: var(--y-comments-inserted, #1e8449);
+  text-decoration: none;
+  margin-left: 4px;
+}
+
+.y-comments-suggestion-note {
+  font-size: 12px;
+  opacity: 0.75;
+}
+
+.y-comments-suggestion-card .y-comments-button svg {
+  vertical-align: -3px;
+  margin-right: 2px;
+}

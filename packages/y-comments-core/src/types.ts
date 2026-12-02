@@ -44,6 +44,23 @@ export interface Comment {
   reactions: CommentReaction[];
 }
 
+/**
+ * Where a suggested edit stands. `pending` until someone who may edit the
+ * document accepts it (and the editor applies it) or rejects it.
+ */
+export type SuggestionState = "pending" | "accepted" | "rejected";
+
+/**
+ * A suggested edit carried by a thread: replace the text the anchor quotes
+ * (`anchor.quotedText`) with `replacement`; an empty replacement suggests
+ * deleting it. Like the thread, it lives in the store and never in the
+ * document until an editor accepts it.
+ */
+export interface Suggestion {
+  replacement: string;
+  state: SuggestionState;
+}
+
 export interface Thread {
   id: string;
   docId: string;
@@ -56,6 +73,8 @@ export interface Thread {
   /** Set server-side or by the resolver sweep; the UI renders it regardless. */
   outdated?: boolean;
   createdAt: string;
+  /** Set when the thread suggests an edit; absent on a plain comment thread. */
+  suggestion?: Suggestion;
 }
 
 /** Editor-agnostic resolved position. */
