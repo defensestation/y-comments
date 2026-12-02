@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   CommentsProvider,
   FloatingComposer,
+  canSuggestOn,
   ThreadsSidebar,
   useComments,
   type CommentsContextValue,
@@ -44,6 +45,18 @@ async function clickAccept() {
     expect((screen.getByRole("button", { name: "Accept" }) as HTMLButtonElement).disabled).toBe(false)
   );
   await userEvent.setup().click(screen.getByRole("button", { name: "Accept" }));
+}
+
+function blockTexts(): string[] {
+  const texts: string[] = [];
+  handle.editor.prosemirrorState.doc.descendants((node) => {
+    if (node.isTextblock) {
+      texts.push(node.textContent);
+      return false;
+    }
+    return true;
+  });
+  return texts.filter((text) => text.length > 0);
 }
 
 function paragraphText(): string {
@@ -144,5 +157,47 @@ describe("suggested edits", () => {
 
     await waitFor(async () => expect((await store.getThreads("doc1"))[0].suggestion?.state).toBe("rejected"));
     expect(paragraphText()).toBe("the quick brown fox");
+  });
+
+  it("Enter adds lines to the suggested text; each line becomes a paragraph", async () => {
+    handle = await createCollabEditor(["the quick brown fox", "jumps over"]);
+    const store = storeAs("ed", "editor");
+    await mount(store);
+
+    selectText(handle.editor, "brown");
+    ctx.openComposer("suggest");
+    const replacement = (await screen.findByLabelText("Suggested text")) as HTMLTextAreaElement;
+    const user = userEvent.setup();
+    await user.clear(replacement);
+    await user.type(replacement, "red{Enter}and the lazy");
+    // Enter added a line instead of submitting
+    expect(replacement.value).toBe("red\nand the lazy");
+    expect(await store.getThreads("doc1")).toHaveLength(0);
+    await user.click(screen.getByRole("button", { name: "Suggest" }));
+    await waitFor(async () => expect((await store.getThreads("doc1"))[0]?.suggestion?.replacement).toBe("red\nand the lazy"));
+
+    await clickAccept();
+    await waitFor(() =>
+      expect(blockTexts()).toEqual(["the quick red", "and the lazy fox", "jumps over"])
+    );
+    const ids = handle.editor.document.map((block) => block.id);
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it("suggests across paragraphs, and accepting joins them into the replacement", async () => {
+    handle = await createCollabEditor(["first paragraph", "second paragraph"]);
+    const store = storeAs("ed", "editor");
+    await mount(store);
+
+    const view = handle.editor.prosemirrorView;
+    const from = rangeOf(view, "paragraph").from; // in the first block
+    const to = rangeOf(view, "second").to;
+    expect(canSuggestOn(view.state, from, to)).toBe(true);
+    const anchor = anchorFromRange(view.state, from, to);
+    expect(anchor.quotedText).toBe("paragraph\nsecond");
+    await store.createThread({ docId: "doc1", anchor, body: { text: "merge" }, suggestion: { replacement: "and" } });
+
+    await clickAccept();
+    await waitFor(() => expect(blockTexts()).toEqual(["first and paragraph"]));
   });
 });

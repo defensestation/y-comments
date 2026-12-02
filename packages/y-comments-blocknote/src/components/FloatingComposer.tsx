@@ -142,7 +142,7 @@ export function FloatingComposer() {
     try {
       const view = editor.prosemirrorView;
       if (suggesting && !canSuggestOn(view.state, composer.from, composer.to)) {
-        setError("Select text within one paragraph to suggest an edit.");
+        setError("Select text to suggest an edit: not across table cells or images.");
         return;
       }
       anchor = anchorFromRange(view.state, composer.from, composer.to);
@@ -196,6 +196,15 @@ export function FloatingComposer() {
     [submit]
   );
 
+  // Suggested text keeps Enter for new lines (one paragraph each); Ctrl or
+  // Cmd+Enter submits from it.
+  const onReplacementKeyDown = (e: ReactKeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && !e.nativeEvent.isComposing) {
+      e.preventDefault();
+      submit();
+    }
+  };
+
   if (composer === null) {
     return null;
   }
@@ -222,8 +231,8 @@ export function FloatingComposer() {
               value={replacement}
               maxLength={maxReplacementLength}
               onChange={(e) => setReplacement(e.target.value)}
-              onKeyDown={onTextareaKeyDown}
-              rows={2}
+              onKeyDown={onReplacementKeyDown}
+              rows={Math.min(8, Math.max(2, replacement.split("\n").length))}
             />
           </>
         )}

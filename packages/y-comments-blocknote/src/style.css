@@ -24,6 +24,8 @@
    <html> or your app root), typically alongside BlockNoteView's
    theme="dark". */
 [data-y-comments-theme="dark"] {
+  --y-comments-deleted: #f1948a;
+  --y-comments-inserted: #7dcea0;
   --y-comments-bg: var(--bn-colors-menu-background, #1f1f1f);
   --y-comments-text: var(--bn-colors-menu-text, #cfcfcf);
   --y-comments-border: var(--bn-colors-border, #353535);
@@ -371,9 +373,12 @@
 }
 
 /* Suggested edits */
+/* Same palette as comments, so it suits light and dark themes alike; the
+   dashed underline tells a suggestion from a comment. Override with
+   --y-comments-suggestion-bg / --y-comments-suggestion-border. */
 .y-comments-highlight.y-comments-suggestion {
-  background: var(--y-comments-suggestion-bg, rgba(48, 123, 246, 0.14));
-  border-bottom: 2px dashed var(--y-comments-accent);
+  background: var(--y-comments-suggestion-bg, var(--y-comments-highlight-bg));
+  border-bottom: 2px dashed var(--y-comments-suggestion-border, var(--y-comments-highlight-active-bg));
 }
 
 .y-comments-suggestion-label {
