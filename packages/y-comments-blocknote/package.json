@@ -2,7 +2,7 @@
   "name": "@defensestation/y-comments-blocknote",
   "description": "Comments for the BlockNote editor that never write to the document: Yjs relative-position anchors in an external store, rendered as ProseMirror decorations.",
   "keywords": ["comments-plugin", "blocknote", "editor", "comments", "yjs", "decorations"],
-  "version": "1.3.0",
+  "version": "1.3.1",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -19,8 +19,8 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@defensestation/y-comments-core": "^1.3.0",
-    "@defensestation/y-comments-prosemirror": "^1.3.0",
+    "@defensestation/y-comments-core": "^1.3.1",
+    "@defensestation/y-comments-prosemirror": "^1.3.1",
     "@floating-ui/react": "^0.27.20"
   },
   "peerDependencies": {
