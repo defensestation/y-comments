@@ -1,4 +1,10 @@
-import { DefaultThreadStoreAuth, InMemoryThreadStore, type Thread } from "@defensestation/y-comments-core";
+import {
+  DefaultThreadStoreAuth,
+  InMemoryThreadStore,
+  OptimisticThreadStore,
+  PushThreadStore,
+  type Thread,
+} from "@defensestation/y-comments-core";
 import { anchorFromRange, yCommentsPluginKey } from "@defensestation/y-comments-prosemirror";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -258,5 +264,32 @@ describe("suggested edits", () => {
     clickOn(highlight);
     await waitFor(() => expect(ctx.selectedThreadId).toBe(thread.id));
     await waitFor(() => expect(screen.getByRole("button", { name: "Accept" })).toBeDefined());
+  });
+
+  it("a refused accept leaves the suggestion where it was, with the refusal shown", async () => {
+    handle = await createCollabEditor(["the quick brown fox"]);
+    const base = storeAs("ed", "editor");
+    base.acceptSuggestion = async () => {
+      throw new Error("permission denied");
+    };
+    // as hosts wire it: optimistic and push wrappers around their store
+    const store = new OptimisticThreadStore(new PushThreadStore(base, () => () => {}), { userId: "ed" });
+    render(
+      <CommentsProvider editor={handle.editor} store={store} docId="doc1" resolveUsers={testResolveUsers}>
+        <CaptureContext />
+        <ThreadsSidebar />
+      </CommentsProvider>
+    );
+    await waitFor(() => expect(yCommentsPluginKey.getState(handle.editor.prosemirrorState)).toBeDefined());
+    const { from, to } = rangeOf(handle.editor.prosemirrorView, "brown");
+    const anchor = anchorFromRange(handle.editor.prosemirrorState, from, to);
+    await store.createThread({ docId: "doc1", anchor, body: { text: "why" }, suggestion: { replacement: "red" } });
+
+    await clickAccept();
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("permission denied"));
+    expect(ctx.threads[0].suggestion?.state).toBe("pending");
+    expect(ctx.threads[0].resolved).toBe(false);
+    expect(screen.getByRole("button", { name: "Accept" })).toBeDefined();
+    expect(paragraphText()).toBe("the quick brown fox");
   });
 });
