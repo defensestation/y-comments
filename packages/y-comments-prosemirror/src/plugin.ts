@@ -14,6 +14,7 @@ export const DEFAULT_HIGHLIGHT_CLASS = "y-comments-highlight";
 export const DEFAULT_ACTIVE_CLASS = "y-comments-active";
 export const DEFAULT_PENDING_CLASS = "y-comments-pending";
 export const DEFAULT_SUGGESTION_CLASS = "y-comments-suggestion";
+export const DEFAULT_SUGGESTION_INSERT_CLASS = "y-comments-suggestion-insert";
 export const DEFAULT_DEBOUNCE_MS = 150;
 
 export interface PendingRange {
@@ -62,6 +63,8 @@ export interface YCommentsPluginOptions {
   pendingClass?: string;
   /** Added, beside highlightClass, to text a pending suggestion would replace. */
   suggestionClass?: string;
+  /** Class of the suggested text shown after the text it would replace. */
+  suggestionInsertClass?: string;
 }
 
 function buildDecorations(
@@ -73,7 +76,8 @@ function buildDecorations(
   highlightClass: string,
   activeClass: string,
   pendingClass: string,
-  suggestionClass: string
+  suggestionClass: string,
+  suggestionInsertClass: string
 ): DecorationSet {
   const decorations: Decoration[] = [];
   if (pendingRange && pendingRange.from < pendingRange.to) {
@@ -101,8 +105,9 @@ function buildDecorations(
       continue;
     }
     const active = thread.id === selectedThreadId;
+    const suggestion = thread.suggestion?.state === "pending" ? thread.suggestion : null;
     const classes = [highlightClass];
-    if (thread.suggestion?.state === "pending") {
+    if (suggestion) {
       classes.push(suggestionClass);
     }
     if (active) {
@@ -117,8 +122,33 @@ function buildDecorations(
         { threadId: thread.id }
       )
     );
+    // A pending suggestion shows its text where it would go, right after
+    // the text it replaces (struck through by suggestionClass), as a
+    // suggesting editor does. Display only: it is not in the document.
+    if (suggestion && suggestion.replacement.length > 0) {
+      const insertClass = active ? `${suggestionInsertClass} ${activeClass}` : suggestionInsertClass;
+      decorations.push(
+        Decoration.widget(to, () => suggestionWidget(suggestion.replacement, insertClass, thread.id), {
+          side: 1,
+          marks: [],
+          ignoreSelection: true,
+          // Redrawn only when what it shows changes.
+          key: `y-comments-insert:${thread.id}:${active ? 1 : 0}:${suggestion.replacement}`,
+          suggestionFor: thread.id,
+        })
+      );
+    }
   }
   return DecorationSet.create(doc, decorations);
+}
+
+function suggestionWidget(text: string, className: string, threadId: string): HTMLElement {
+  const span = document.createElement("span");
+  span.className = className;
+  span.setAttribute("data-thread-id", threadId);
+  span.setAttribute("contenteditable", "false");
+  span.textContent = text;
+  return span;
 }
 
 function resolutionsEqual(a: Map<string, Resolution>, b: Map<string, Resolution>): boolean {
@@ -156,6 +186,7 @@ export function yCommentsPlugin(options: YCommentsPluginOptions = {}): Plugin<YC
   const activeClass = options.activeClass ?? DEFAULT_ACTIVE_CLASS;
   const pendingClass = options.pendingClass ?? DEFAULT_PENDING_CLASS;
   const suggestionClass = options.suggestionClass ?? DEFAULT_SUGGESTION_CLASS;
+  const suggestionInsertClass = options.suggestionInsertClass ?? DEFAULT_SUGGESTION_INSERT_CLASS;
 
   const rebuild = (state: YCommentsState, doc: PMNode): DecorationSet =>
     buildDecorations(
@@ -167,7 +198,8 @@ export function yCommentsPlugin(options: YCommentsPluginOptions = {}): Plugin<YC
       highlightClass,
       activeClass,
       pendingClass,
-      suggestionClass
+      suggestionClass,
+      suggestionInsertClass
     );
 
   return new Plugin<YCommentsState>({
@@ -385,6 +417,7 @@ export function getThreads(state: EditorState): Thread[] {
  */
 export function findThreadRange(state: EditorState, threadId: string): PendingRange | null {
   const decorations = yCommentsPluginKey.getState(state)?.decorations;
+  // The highlight, not the suggested-text widget beside it (suggestionFor).
   const found = decorations?.find(undefined, undefined, (spec) => spec.threadId === threadId)[0];
   return found && found.from < found.to ? { from: found.from, to: found.to } : null;
 }

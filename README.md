@@ -128,10 +128,13 @@ and the editor makes the change.
   paragraphs, but not table cells or images. Cap the new
   text with `<CommentsProvider maxReplacementLength={…}>` to match your
   backend (default 4000).
-- **Show:** pending suggestions are highlighted with
-  `y-comments-highlight y-comments-suggestion`: the comment colours with a
-  dashed underline (re-skin with `--y-comments-suggestion-bg` and
-  `--y-comments-suggestion-border`); `ThreadBody` shows the old
+- **Show:** a pending suggestion reads like suggesting mode in a word
+  processor: the text it would replace is struck through
+  (`y-comments-highlight y-comments-suggestion`) and the suggested text
+  follows it (`y-comments-suggestion-insert`), drawn as a decoration, not
+  written into the document. Clicking either selects the thread. Re-skin with
+  `--y-comments-deleted`, `--y-comments-inserted`, `--y-comments-inserted-bg`
+  and `--y-comments-suggestion-active-bg`; `ThreadBody` shows the old
   text struck through, the new text after it, and Accept / Reject.
 - **Decide:** `useSuggestion(thread)` gives any thread UI, including your
   own design, `{ suggestion, pending, canAccept, canReject, ready, blocked,

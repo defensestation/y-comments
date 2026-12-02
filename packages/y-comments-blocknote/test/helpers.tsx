@@ -15,12 +15,17 @@ export interface TestEditorHandle {
  * Headless collaborative BlockNote editor mounted into jsdom, seeded with
  * one paragraph per entry of `paragraphs`.
  */
-export async function createCollabEditor(paragraphs: string[]): Promise<TestEditorHandle> {
+export async function createCollabEditor(
+  paragraphs: string[],
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  extensions: any[] = []
+): Promise<TestEditorHandle> {
   const ydoc = new Y.Doc();
   const fragment = ydoc.getXmlFragment("document-store");
 
   const editor = BlockNoteEditor.create(
     withCollaboration({
+      extensions,
       collaboration: {
         fragment,
         user: { name: "Tester", color: "#ff0000" },
