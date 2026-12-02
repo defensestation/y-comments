@@ -11,7 +11,7 @@ import {
 } from "@defensestation/y-comments-prosemirror";
 import type { EditorState } from "prosemirror-state";
 import { useCallback } from "react";
-import { useComments, type AnyBlockNoteEditor } from "./context.js";
+import { useCommentsOr, type AnyBlockNoteEditor, type CommentsContextValue } from "./context.js";
 
 /** The most text a suggestion may put in place of the selection. */
 export const MAX_REPLACEMENT_LENGTH = 4000;
@@ -46,14 +46,15 @@ export interface SuggestionControls {
 
 /**
  * Accepting and rejecting a thread's suggested edit, for any thread UI: the
- * hosts's own panel or ThreadBody. Render inside a CommentsProvider.
+ * host's own panel or ThreadBody. Call it inside a CommentsProvider, or pass
+ * the provider's value (useComments) when the panel renders outside it.
  *
  * Accept asks the store first (it decides whether this user may edit the
  * document now), then replaces the highlighted text, through the editor, so
  * the edit is an ordinary, undoable change that syncs like any other.
  */
-export function useSuggestion(thread: Thread): SuggestionControls {
-  const { editor, store, resolutions } = useComments();
+export function useSuggestion(thread: Thread, comments?: CommentsContextValue | null): SuggestionControls {
+  const { editor, store, resolutions } = useCommentsOr(comments);
   const suggestion = thread.suggestion;
   const pending = suggestion?.state === "pending";
   const supported = supportsSuggestions(store);

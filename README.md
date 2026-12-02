@@ -113,6 +113,34 @@ them to re-skin.
 - Failed store calls surface inline, next to the action, with the draft
   preserved for retry.
 
+## Suggested edits
+
+A thread can suggest an edit instead of only commenting: "replace this text
+with that". Like every thread it lives in the store, never in the document,
+so reviewers who may not edit can still propose wording; an editor accepts it
+and the editor makes the change.
+
+- **Suggest:** `<CreateSuggestionButton />` in the formatting toolbar (or
+  `openComposer("suggest")`) opens the composer prefilled with the selected
+  text; the author changes it and may add why. An empty replacement suggests
+  deleting the text. Selections must stay within one block.
+- **Show:** pending suggestions are highlighted with
+  `y-comments-highlight y-comments-suggestion`; `ThreadBody` shows the old
+  text struck through, the new text after it, and Accept / Reject.
+- **Decide:** `useSuggestion(thread)` gives any thread UI, including your
+  own design, `{ suggestion, pending, canAccept, canReject, ready, blocked,
+  accept, reject }`. `accept()` asks the store first (it decides whether this
+  user may edit now), then replaces the highlighted text through the editor:
+  an ordinary, undoable change that syncs like any edit. `blocked` says why
+  it cannot apply, when the suggested-on text has changed or gone.
+- **Store:** `createThread({ …, suggestion: { replacement } })`, plus the
+  optional `acceptSuggestion` / `rejectSuggestion`, which record the decision
+  and resolve the thread. Stores without them don't offer suggestions
+  (`supportsSuggestions(store)`); all shipped stores have them.
+- **Auth:** `canSuggest`, `canAcceptSuggestion`, `canRejectSuggestion`.
+  `DefaultThreadStoreAuth`: editors accept; editors reject, and authors may
+  withdraw their own.
+
 ## How anchoring works
 
 An `Anchor` stores, in fidelity order:
@@ -181,7 +209,13 @@ POST   {base}/threads/{id}/resolve | /unresolve
 POST   {base}/threads/{id}/comments/{cid}/reactions    { emoji }
 DELETE {base}/threads/{id}/comments/{cid}/reactions/{emoji}
 PATCH  {base}/threads/{id}/anchor                  { anchor }        (optional, selfHeal)
+POST   {base}/threads/{id}/suggestion/accept | /reject                   (suggested edits)
 ```
+
+A suggested edit is opened with `suggestion: { replacement }` beside
+`anchor` and `body`, and threads carry `suggestion: { replacement, state }`
+back, `state` being `pending`, `accepted` or `rejected`. Deciding resolves
+the thread; deciding twice is a 409.
 
 `anchor.relFrom`/`relTo` cross the wire base64-encoded; cap the blob size
 server-side (a forged anchor can only misplace a highlight, never modify

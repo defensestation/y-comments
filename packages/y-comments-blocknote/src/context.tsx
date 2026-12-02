@@ -95,7 +95,16 @@ export function createCommentsExtension(
 }
 
 export function useComments(): CommentsContextValue {
-  const ctx = useContext(CommentsContext);
+  return useCommentsOr(null);
+}
+
+/**
+ * `given` when set, else the enclosing CommentsProvider's context. For hooks
+ * a host may call outside the provider, with its value passed along.
+ */
+export function useCommentsOr(given: CommentsContextValue | null | undefined): CommentsContextValue {
+  const provided = useContext(CommentsContext);
+  const ctx = given ?? provided;
   if (!ctx) {
     throw new Error("y-comments: this component must be rendered inside <CommentsProvider>.");
   }

@@ -2,7 +2,7 @@
   "name": "@defensestation/y-comments-prosemirror",
   "description": "ProseMirror adapter for decoration-anchored Yjs comments: anchor creation from selections, DocAdapter for the resolution chain, and a decorations plugin. No marks, no document writes.",
   "keywords": ["prosemirror", "yjs", "comments", "decorations", "y-prosemirror"],
-  "version": "1.0.0",
+  "version": "1.1.0",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -18,7 +18,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@defensestation/y-comments-core": "^1.0.0"
+    "@defensestation/y-comments-core": "^1.1.0"
   },
   "peerDependencies": {
     "prosemirror-model": "^1.19.0",
