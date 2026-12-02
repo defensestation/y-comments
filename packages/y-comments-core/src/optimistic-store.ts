@@ -1,4 +1,4 @@
-import type { ThreadStore, ThreadStoreAuth } from "./store.js";
+import type { CreateThreadInput, ThreadStore, ThreadStoreAuth } from "./store.js";
 import type { Anchor, Comment, CommentBody, Thread } from "./types.js";
 
 let tempCounter = 0;
@@ -52,6 +52,8 @@ type PendingOp = {
 export class OptimisticThreadStore implements ThreadStore {
   readonly auth: ThreadStoreAuth;
   readonly updateAnchor?: (input: { threadId: string; anchor: Anchor }) => Promise<void>;
+  readonly acceptSuggestion?: (input: { threadId: string }) => Promise<void>;
+  readonly rejectSuggestion?: (input: { threadId: string }) => Promise<void>;
 
   private readonly base: ThreadStore;
   private readonly userId: string;
@@ -71,13 +73,19 @@ export class OptimisticThreadStore implements ThreadStore {
     if (base.updateAnchor) {
       this.updateAnchor = (input) => this.base.updateAnchor!(input);
     }
+    if (base.acceptSuggestion && base.rejectSuggestion) {
+      this.acceptSuggestion = (input) =>
+        this.run(this.decideOp(input.threadId, "accepted"), () => this.base.acceptSuggestion!(input));
+      this.rejectSuggestion = (input) =>
+        this.run(this.decideOp(input.threadId, "rejected"), () => this.base.rejectSuggestion!(input));
+    }
   }
 
   getThreads(docId: string): Promise<Thread[]> {
     return this.base.getThreads(docId);
   }
 
-  async createThread(input: { docId: string; anchor: Anchor; body: CommentBody }): Promise<Thread> {
+  async createThread(input: CreateThreadInput): Promise<Thread> {
     const timestamp = this.now();
     let thread: Thread = {
       id: tempId(),
@@ -88,6 +96,9 @@ export class OptimisticThreadStore implements ThreadStore {
       ],
       resolved: false,
       createdAt: timestamp,
+      ...(input.suggestion && {
+        suggestion: { replacement: input.suggestion.replacement, state: "pending" as const },
+      }),
     };
     const op: PendingOp = {
       confirmed: false,
@@ -325,6 +336,19 @@ export class OptimisticThreadStore implements ThreadStore {
                 resolvedAt: resolved ? at : undefined,
               }
         ),
+    };
+  }
+
+  private decideOp(threadId: string, state: "accepted" | "rejected"): PendingOp {
+    const resolve = this.resolveOp(threadId, true);
+    return {
+      confirmed: false,
+      apply: (threads) =>
+        resolve
+          .apply(threads)
+          .map((t) =>
+            t.id !== threadId || !t.suggestion ? t : { ...t, suggestion: { ...t.suggestion, state } }
+          ),
     };
   }
 

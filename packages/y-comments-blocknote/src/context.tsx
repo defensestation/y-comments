@@ -12,7 +12,7 @@ import {
   yCommentsPlugin,
   yCommentsPluginKey,
 } from "@defensestation/y-comments-prosemirror";
-import type { BlockNoteEditor } from "@blocknote/core";
+import { createExtension, type BlockNoteEditor } from "@blocknote/core";
 import type { EditorView } from "prosemirror-view";
 import {
   createContext,
@@ -38,16 +38,61 @@ export interface CommentsContextValue {
   resolutions: Map<string, Resolution>;
   selectedThreadId: string | null;
   selectThread: (threadId: string | null) => void;
-  /** Selection captured when the composer was opened; null = closed. */
-  composer: { from: number; to: number } | null;
-  openComposer: () => void;
+  /**
+   * Selection captured when the composer was opened, and whether it opened
+   * to comment or to suggest an edit; null = closed.
+   */
+  composer: ComposerState | null;
+  /** Opens the composer on the current selection; "suggest" for a suggested edit. */
+  openComposer: (mode?: ComposerMode) => void;
   closeComposer: () => void;
   users: Map<string, User>;
   /** Ask the provider to resolve (and cache) these user ids. */
   requestUsers: (userIds: string[]) => void;
 }
 
+export type ComposerMode = "comment" | "suggest";
+
+export interface ComposerState {
+  from: number;
+  to: number;
+  mode: ComposerMode;
+}
+
 const CommentsContext = createContext<CommentsContextValue | null>(null);
+
+/**
+ * The comments plugin as a BlockNote extension, for
+ * `useCreateBlockNote({ extensions: [createCommentsExtension()] })`.
+ *
+ * Prefer it to letting CommentsProvider install the plugin: registering a
+ * plugin on a mounted editor rebuilds every plugin view, which destroys
+ * y-prosemirror's undo manager. CommentsProvider finds it by its key and
+ * follows its selection and resolutions.
+ */
+export function createCommentsExtension(
+  options: { store?: ThreadStore; selfHeal?: boolean } = {}
+) {
+  const listeners = new Set<() => void>();
+  const notify = () => {
+    for (const listener of listeners) {
+      listener();
+    }
+  };
+  return createExtension({
+    key: "yComments",
+    prosemirrorPlugins: [
+      yCommentsPlugin({ ...options, onThreadSelect: notify, onResolutionsChange: notify }),
+    ],
+    subscribe(listener: () => void) {
+      listeners.add(listener);
+      listener();
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+  });
+}
 
 export function useComments(): CommentsContextValue {
   const ctx = useContext(CommentsContext);
@@ -86,7 +131,7 @@ export function CommentsProvider(props: CommentsProviderProps) {
   const [threads, setThreadsState] = useState<Thread[]>([]);
   const [resolutions, setResolutions] = useState<Map<string, Resolution>>(new Map());
   const [selectedThreadId, setSelectedThreadId] = useState<string | null>(null);
-  const [composer, setComposer] = useState<{ from: number; to: number } | null>(null);
+  const [composer, setComposer] = useState<ComposerState | null>(null);
   const [users, setUsers] = useState<Map<string, User>>(new Map());
 
   const threadsRef = useRef<Thread[]>([]);
@@ -109,6 +154,7 @@ export function CommentsProvider(props: CommentsProviderProps) {
     let disposed = false;
     let installedByUs = false;
     let unsubscribe: (() => void) | undefined;
+    let unsubscribePlugin: (() => void) | undefined;
     let retryTimer: ReturnType<typeof setTimeout> | undefined;
 
     const start = () => {
@@ -121,6 +167,18 @@ export function CommentsProvider(props: CommentsProviderProps) {
       } catch {
         retryTimer = setTimeout(start, 50); // BlockNoteView not mounted yet
         return;
+      }
+
+      // Installed as an extension (createCommentsExtension): follow it.
+      const extension = editor.getExtension("yComments") as
+        | { subscribe?: (listener: () => void) => () => void }
+        | undefined;
+      if (extension?.subscribe) {
+        unsubscribePlugin = extension.subscribe(() => {
+          const state = yCommentsPluginKey.getState(view.state);
+          setSelectedThreadId(state?.selectedThreadId ?? null);
+          setResolutions(new Map(state?.resolutions ?? []));
+        });
       }
 
       if (yCommentsPluginKey.getState(view.state) === undefined) {
@@ -167,6 +225,7 @@ export function CommentsProvider(props: CommentsProviderProps) {
         clearTimeout(retryTimer);
       }
       unsubscribe?.();
+      unsubscribePlugin?.();
       if (installedByUs) {
         try {
           editor._tiptapEditor.unregisterPlugin(yCommentsPluginKey);
@@ -185,13 +244,13 @@ export function CommentsProvider(props: CommentsProviderProps) {
     [withView]
   );
 
-  const openComposer = useCallback(() => {
+  const openComposer = useCallback((mode: ComposerMode = "comment") => {
     try {
       const { from, to } = editor.prosemirrorState.selection;
       if (from === to) {
         return;
       }
-      setComposer({ from, to });
+      setComposer({ from, to, mode });
       // keep the selection visible while focus moves into the composer
       withView((view) => pmSetPendingRange(view, { from, to }));
     } catch {

@@ -55,19 +55,25 @@ import {
   getFormattingToolbarItems, useCreateBlockNote,
 } from "@blocknote/react";
 import {
-  CommentsProvider, CreateCommentButton, FloatingComposer,
-  FloatingThread, InMemoryThreadStore, ThreadsSidebar,
+  CommentsProvider, CreateCommentButton, CreateSuggestionButton, FloatingComposer,
+  FloatingThread, InMemoryThreadStore, ThreadsSidebar, createCommentsExtension,
 } from "@defensestation/y-comments-blocknote";
+import { withCollaboration } from "@blocknote/core/yjs";
 import "@defensestation/y-comments-blocknote/style.css";
 
 const store = new InMemoryThreadStore({ userId: "alice" });
 const resolveUsers = async (ids) => ids.map((id) => ({ id, username: id }));
 
 function Editor({ ydoc, provider }) {
-  const editor = useCreateBlockNote({
-    // comments require collaboration mode (that's where relative positions live)
-    collaboration: { fragment: ydoc.getXmlFragment("document-store"), user: { name: "Alice", color: "#f6a" }, provider },
-  });
+  const editor = useCreateBlockNote(
+    // comments require collaboration mode (that's where relative positions live);
+    // BlockNote 0.57+ sets it up with withCollaboration from "@blocknote/core/yjs"
+    withCollaboration({
+      // install the plugin with the editor: adding it after mount resets undo history
+      extensions: [createCommentsExtension({ store })],
+      collaboration: { fragment: ydoc.getXmlFragment("document-store"), user: { name: "Alice", color: "#f6a" }, provider },
+    })
+  );
 
   return (
     <CommentsProvider editor={editor} store={store} docId="my-doc" resolveUsers={resolveUsers}>
@@ -77,6 +83,7 @@ function Editor({ ydoc, provider }) {
             <FormattingToolbar>
               {...getFormattingToolbarItems()}
               <CreateCommentButton key="createCommentButton" />
+              <CreateSuggestionButton key="createSuggestionButton" />
             </FormattingToolbar>
           )}
         />

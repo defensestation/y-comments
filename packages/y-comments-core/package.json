@@ -21,7 +21,7 @@
     "yjs": "^13.6.0"
   },
   "devDependencies": {
-    "yjs": "^13.6.31"
+    "yjs": "^13.6.33"
   },
   "repository": {
     "type": "git",

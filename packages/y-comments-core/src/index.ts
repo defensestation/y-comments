@@ -3,6 +3,8 @@ export type {
   Comment,
   CommentBody,
   CommentReaction,
+  Suggestion,
+  SuggestionState,
   Thread,
   RelResolved,
   Resolution,
@@ -15,6 +17,8 @@ export { resolveThread, type DocAdapter } from "./resolve.js";
 export {
   DefaultThreadStoreAuth,
   AllowAllThreadStoreAuth,
+  supportsSuggestions,
+  type CreateThreadInput,
   type ThreadStore,
   type ThreadStoreAuth,
   type ThreadStoreAuthRole,

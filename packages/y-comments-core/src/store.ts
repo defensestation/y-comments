@@ -1,5 +1,14 @@
 import type { Anchor, Comment, CommentBody, Thread } from "./types.js";
 
+/** Input to `createThread`. `suggestion` opens it as a suggested edit. */
+export interface CreateThreadInput {
+  docId: string;
+  anchor: Anchor;
+  body: CommentBody;
+  /** Replace the anchored text with this; "" suggests deleting it. */
+  suggestion?: { replacement: string };
+}
+
 /**
  * UI affordance gates. Method names mirror BlockNote's ThreadStoreAuth so
  * mental models map and a migration in either direction stays cheap.
@@ -18,6 +27,12 @@ export interface ThreadStoreAuth {
   canDeleteThread(thread: Thread): boolean;
   canAddReaction(comment: Comment, emoji?: string): boolean;
   canDeleteReaction(comment: Comment, emoji?: string): boolean;
+  /** Suggest an edit. Absent: falls back to canCreateThread. */
+  canSuggest?(): boolean;
+  /** Accept (and apply) a pending suggestion: normally editors only. Absent: no one. */
+  canAcceptSuggestion?(thread: Thread): boolean;
+  /** Reject a pending suggestion, or withdraw your own. Absent: no one. */
+  canRejectSuggestion?(thread: Thread): boolean;
 }
 
 /**
@@ -29,7 +44,7 @@ export interface ThreadStoreAuth {
 export interface ThreadStore {
   readonly auth: ThreadStoreAuth;
   getThreads(docId: string): Promise<Thread[]>;
-  createThread(input: { docId: string; anchor: Anchor; body: CommentBody }): Promise<Thread>;
+  createThread(input: CreateThreadInput): Promise<Thread>;
   addComment(input: { threadId: string; body: CommentBody }): Promise<Comment>;
   updateComment(input: { threadId: string; commentId: string; body: CommentBody }): Promise<Comment>;
   deleteComment(input: { threadId: string; commentId: string }): Promise<void>;
@@ -48,6 +63,20 @@ export interface ThreadStore {
    * (self-healing). Only called when the adapter opted in via `selfHeal`.
    */
   updateAnchor?(input: { threadId: string; anchor: Anchor }): Promise<void>;
+  /**
+   * Optional: record a pending suggestion as accepted, and resolve its
+   * thread. Records only: the editor applies the text change itself
+   * (useSuggestion in y-comments-blocknote), so the store never touches the
+   * document. Stores without it do not offer suggestions.
+   */
+  acceptSuggestion?(input: { threadId: string }): Promise<void>;
+  /** Optional: record a pending suggestion as rejected, and resolve its thread. */
+  rejectSuggestion?(input: { threadId: string }): Promise<void>;
+}
+
+/** Whether the store can take suggested edits at all. */
+export function supportsSuggestions(store: ThreadStore): boolean {
+  return typeof store.acceptSuggestion === "function" && typeof store.rejectSuggestion === "function";
 }
 
 export type ThreadStoreAuthRole = "editor" | "commenter";
@@ -97,6 +126,21 @@ export class DefaultThreadStoreAuth implements ThreadStoreAuth {
     }
     return comment.reactions.some((r) => r.emoji === emoji && r.userIds.includes(this.userId));
   }
+
+  canSuggest(): boolean {
+    return true;
+  }
+
+  canAcceptSuggestion(thread: Thread): boolean {
+    return this.role === "editor" && thread.suggestion?.state === "pending";
+  }
+
+  canRejectSuggestion(thread: Thread): boolean {
+    return (
+      thread.suggestion?.state === "pending" &&
+      (this.role === "editor" || thread.comments[0]?.userId === this.userId)
+    );
+  }
 }
 
 /** Permit-everything gates, for demos and tests. */
@@ -127,5 +171,14 @@ export class AllowAllThreadStoreAuth implements ThreadStoreAuth {
   }
   canDeleteReaction(): boolean {
     return true;
+  }
+  canSuggest(): boolean {
+    return true;
+  }
+  canAcceptSuggestion(thread: Thread): boolean {
+    return thread.suggestion?.state === "pending";
+  }
+  canRejectSuggestion(thread: Thread): boolean {
+    return thread.suggestion?.state === "pending";
   }
 }

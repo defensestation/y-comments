@@ -1,4 +1,5 @@
 import "@blocknote/core/fonts/inter.css";
+import { withCollaboration } from "@blocknote/core/yjs";
 import { BlockNoteView } from "@blocknote/mantine";
 import "@blocknote/mantine/style.css";
 import {
@@ -10,12 +11,14 @@ import {
 import {
   CommentsProvider,
   CreateCommentButton,
+  CreateSuggestionButton,
   DefaultThreadStoreAuth,
   FloatingComposer,
   FloatingThread,
   InMemoryThreadStore,
   RestThreadStore,
   ThreadsSidebar,
+  createCommentsExtension,
   type ThreadStore,
   type User,
 } from "@defensestation/y-comments-blocknote";
@@ -71,12 +74,16 @@ export function App() {
     []
   );
 
-  const editor = useCreateBlockNote({
-    collaboration: {
-      fragment: ydoc.getXmlFragment("document-store"),
-      user: { name: KNOWN_USERS[ME]?.username ?? ME, color: ME === "alice" ? "#e91e63" : "#2196f3" },
-    },
-  });
+  const editor = useCreateBlockNote(
+    withCollaboration({
+      // installed with the editor, not on mount, so the undo manager survives
+      extensions: [createCommentsExtension({ store })],
+      collaboration: {
+        fragment: ydoc.getXmlFragment("document-store"),
+        user: { name: KNOWN_USERS[ME]?.username ?? ME, color: ME === "alice" ? "#e91e63" : "#2196f3" },
+      },
+    })
+  );
 
   // Cross-tab collaboration without a network provider, and demo content
   // seeded only if no other tab supplied state first.
@@ -159,6 +166,7 @@ export function App() {
                   <FormattingToolbar>
                     {...getFormattingToolbarItems()}
                     <CreateCommentButton key="createCommentButton" />
+                    <CreateSuggestionButton key="createSuggestionButton" />
                   </FormattingToolbar>
                 )}
               />

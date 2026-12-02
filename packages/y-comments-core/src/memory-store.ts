@@ -1,4 +1,4 @@
-import { AllowAllThreadStoreAuth, type ThreadStore, type ThreadStoreAuth } from "./store.js";
+import { AllowAllThreadStoreAuth, type CreateThreadInput, type ThreadStore, type ThreadStoreAuth } from "./store.js";
 import type { Anchor, Comment, CommentBody, Thread } from "./types.js";
 
 let idCounter = 0;
@@ -15,6 +15,7 @@ function cloneThread(thread: Thread): Thread {
   return {
     ...thread,
     anchor: { ...thread.anchor },
+    ...(thread.suggestion && { suggestion: { ...thread.suggestion } }),
     comments: thread.comments.map((c) => ({
       ...c,
       body: { ...c.body },
@@ -51,7 +52,7 @@ export class InMemoryThreadStore implements ThreadStore {
     return this.snapshot(docId);
   }
 
-  async createThread(input: { docId: string; anchor: Anchor; body: CommentBody }): Promise<Thread> {
+  async createThread(input: CreateThreadInput): Promise<Thread> {
     const timestamp = this.now();
     const thread: Thread = {
       id: generateId(),
@@ -68,6 +69,9 @@ export class InMemoryThreadStore implements ThreadStore {
       ],
       resolved: false,
       createdAt: timestamp,
+      ...(input.suggestion && {
+        suggestion: { replacement: input.suggestion.replacement, state: "pending" as const },
+      }),
     };
     this.threads.set(thread.id, thread);
     this.notify(thread.docId);
@@ -121,6 +125,26 @@ export class InMemoryThreadStore implements ThreadStore {
 
   async resolveThread(input: { threadId: string }): Promise<void> {
     const thread = this.getThread(input.threadId);
+    thread.resolved = true;
+    thread.resolvedBy = this.userId;
+    thread.resolvedAt = this.now();
+    this.notify(thread.docId);
+  }
+
+  async acceptSuggestion(input: { threadId: string }): Promise<void> {
+    this.decide(input.threadId, "accepted");
+  }
+
+  async rejectSuggestion(input: { threadId: string }): Promise<void> {
+    this.decide(input.threadId, "rejected");
+  }
+
+  private decide(threadId: string, state: "accepted" | "rejected"): void {
+    const thread = this.getThread(threadId);
+    if (thread.suggestion?.state !== "pending") {
+      throw new Error(`y-comments: thread ${threadId} has no pending suggestion`);
+    }
+    thread.suggestion = { ...thread.suggestion, state };
     thread.resolved = true;
     thread.resolvedBy = this.userId;
     thread.resolvedAt = this.now();

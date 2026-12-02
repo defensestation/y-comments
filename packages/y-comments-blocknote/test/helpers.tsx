@@ -1,4 +1,5 @@
 import { BlockNoteEditor } from "@blocknote/core";
+import { withCollaboration } from "@blocknote/core/yjs";
 import type { User } from "@defensestation/y-comments-core";
 import { TextSelection } from "prosemirror-state";
 import type { EditorView } from "prosemirror-view";
@@ -18,12 +19,14 @@ export async function createCollabEditor(paragraphs: string[]): Promise<TestEdit
   const ydoc = new Y.Doc();
   const fragment = ydoc.getXmlFragment("document-store");
 
-  const editor = BlockNoteEditor.create({
-    collaboration: {
-      fragment,
-      user: { name: "Tester", color: "#ff0000" },
-    },
-  });
+  const editor = BlockNoteEditor.create(
+    withCollaboration({
+      collaboration: {
+        fragment,
+        user: { name: "Tester", color: "#ff0000" },
+      },
+    })
+  );
 
   const mount = document.createElement("div");
   document.body.appendChild(mount);

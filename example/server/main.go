@@ -19,6 +19,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 
@@ -58,16 +59,27 @@ type Comment struct {
 }
 
 type Thread struct {
-	ID         string    `json:"id"`
-	DocID      string    `json:"docId"`
-	Anchor     Anchor    `json:"anchor"`
-	Comments   []Comment `json:"comments"`
-	Resolved   bool      `json:"resolved"`
-	ResolvedBy string    `json:"resolvedBy,omitempty"`
-	ResolvedAt string    `json:"resolvedAt,omitempty"`
-	Outdated   bool      `json:"outdated,omitempty"`
-	CreatedAt  string    `json:"createdAt"`
+	ID         string      `json:"id"`
+	DocID      string      `json:"docId"`
+	Anchor     Anchor      `json:"anchor"`
+	Comments   []Comment   `json:"comments"`
+	Resolved   bool        `json:"resolved"`
+	ResolvedBy string      `json:"resolvedBy,omitempty"`
+	ResolvedAt string      `json:"resolvedAt,omitempty"`
+	Outdated   bool        `json:"outdated,omitempty"`
+	CreatedAt  string      `json:"createdAt"`
+	Suggestion *Suggestion `json:"suggestion,omitempty"`
 }
+
+// Suggestion is a suggested edit: replace the anchor's quotedText with
+// Replacement ("" = delete it). State is pending, accepted or rejected.
+type Suggestion struct {
+	Replacement string `json:"replacement"`
+	State       string `json:"state"`
+}
+
+// The most text a suggestion may put in place of the selection.
+const maxReplacementLen = 4000
 
 // A forged anchor can only misplace a highlight, never modify content —
 // but bound it anyway.
@@ -82,7 +94,9 @@ CREATE TABLE IF NOT EXISTS threads (
   resolved_by TEXT,
   resolved_at TEXT,
   outdated INTEGER NOT NULL DEFAULT 0,
-  created_at TEXT NOT NULL
+  created_at TEXT NOT NULL,
+  suggestion_replacement TEXT,
+  suggestion_state TEXT
 );
 CREATE INDEX IF NOT EXISTS threads_doc ON threads(doc_id);
 CREATE TABLE IF NOT EXISTS comments (
@@ -158,6 +172,12 @@ func main() {
 	if _, err := db.Exec(schema); err != nil {
 		log.Fatal(err)
 	}
+	// Databases made before suggested edits lack their columns.
+	for _, column := range []string{"suggestion_replacement", "suggestion_state"} {
+		if _, err := db.Exec(`ALTER TABLE threads ADD COLUMN ` + column + ` TEXT`); err != nil && !isDuplicateColumn(err) {
+			log.Fatal(err)
+		}
+	}
 	s := &server{db: db, hub: newHub()}
 
 	mux := http.NewServeMux()
@@ -173,6 +193,8 @@ func main() {
 	mux.HandleFunc("POST /threads/{id}/comments/{cid}/reactions", s.addReaction)
 	mux.HandleFunc("DELETE /threads/{id}/comments/{cid}/reactions/{emoji}", s.deleteReaction)
 	mux.HandleFunc("PATCH /threads/{id}/anchor", s.updateAnchor)
+	mux.HandleFunc("POST /threads/{id}/suggestion/accept", s.decideSuggestion("accepted"))
+	mux.HandleFunc("POST /threads/{id}/suggestion/reject", s.decideSuggestion("rejected"))
 
 	log.Printf("y-comments server listening on %s (db %s)", *addr, *dbPath)
 	log.Fatal(http.ListenAndServe(*addr, cors(mux)))
@@ -241,7 +263,7 @@ func validateAnchor(a Anchor) error {
 // ---- queries ----
 
 func (s *server) loadThreads(docID, threadID string) ([]Thread, error) {
-	query := `SELECT id, doc_id, anchor, resolved, resolved_by, resolved_at, outdated, created_at FROM threads`
+	query := `SELECT id, doc_id, anchor, resolved, resolved_by, resolved_at, outdated, created_at, suggestion_replacement, suggestion_state FROM threads`
 	var args []any
 	if threadID != "" {
 		query += ` WHERE id = ?`
@@ -260,10 +282,13 @@ func (s *server) loadThreads(docID, threadID string) ([]Thread, error) {
 	for rows.Next() {
 		var t Thread
 		var anchorJSON string
-		var resolvedBy, resolvedAt sql.NullString
+		var resolvedBy, resolvedAt, replacement, suggestionState sql.NullString
 		var resolved, outdated int
-		if err := rows.Scan(&t.ID, &t.DocID, &anchorJSON, &resolved, &resolvedBy, &resolvedAt, &outdated, &t.CreatedAt); err != nil {
+		if err := rows.Scan(&t.ID, &t.DocID, &anchorJSON, &resolved, &resolvedBy, &resolvedAt, &outdated, &t.CreatedAt, &replacement, &suggestionState); err != nil {
 			return nil, err
+		}
+		if suggestionState.Valid {
+			t.Suggestion = &Suggestion{Replacement: replacement.String, State: suggestionState.String}
 		}
 		if err := json.Unmarshal([]byte(anchorJSON), &t.Anchor); err != nil {
 			return nil, err
@@ -417,8 +442,11 @@ func (s *server) listThreads(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) createThread(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		Anchor Anchor      `json:"anchor"`
-		Body   CommentBody `json:"body"`
+		Anchor     Anchor      `json:"anchor"`
+		Body       CommentBody `json:"body"`
+		Suggestion *struct {
+			Replacement string `json:"replacement"`
+		} `json:"suggestion"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
 		httpError(w, http.StatusBadRequest, "invalid json")
@@ -432,6 +460,14 @@ func (s *server) createThread(w http.ResponseWriter, r *http.Request) {
 		httpError(w, http.StatusBadRequest, "body.text is required")
 		return
 	}
+	var replacement, suggestionState any
+	if in.Suggestion != nil {
+		if len(in.Suggestion.Replacement) > maxReplacementLen {
+			httpError(w, http.StatusBadRequest, "suggestion.replacement is too long")
+			return
+		}
+		replacement, suggestionState = in.Suggestion.Replacement, "pending"
+	}
 
 	anchorJSON, _ := json.Marshal(in.Anchor)
 	threadID, commentID, ts := newID(), newID(), now()
@@ -442,8 +478,8 @@ func (s *server) createThread(w http.ResponseWriter, r *http.Request) {
 	}
 	defer tx.Rollback()
 	if _, err := tx.Exec(
-		`INSERT INTO threads (id, doc_id, anchor, created_at) VALUES (?, ?, ?, ?)`,
-		threadID, r.PathValue("docId"), string(anchorJSON), ts,
+		`INSERT INTO threads (id, doc_id, anchor, created_at, suggestion_replacement, suggestion_state) VALUES (?, ?, ?, ?, ?, ?)`,
+		threadID, r.PathValue("docId"), string(anchorJSON), ts, replacement, suggestionState,
 	); err != nil {
 		httpError(w, http.StatusInternalServerError, err.Error())
 		return
@@ -708,4 +744,42 @@ func (s *server) updateAnchor(w http.ResponseWriter, r *http.Request) {
 	}
 	s.hub.notify(s.docIDOf(threadID))
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// decideSuggestion records a pending suggestion as accepted or rejected and
+// resolves its thread. It records only: the client applies an accepted edit
+// to the document. This example has no editor role, so anyone may decide;
+// a real backend lets only those who may edit the document accept, and the
+// suggestion's author withdraw it.
+func (s *server) decideSuggestion(state string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		threadID := r.PathValue("id")
+		thread, ok := s.threadByID(w, threadID)
+		if !ok {
+			return
+		}
+		if thread.Suggestion == nil || thread.Suggestion.State != "pending" {
+			httpError(w, http.StatusConflict, "no pending suggestion")
+			return
+		}
+		result, err := s.db.Exec(
+			`UPDATE threads SET suggestion_state = ?, resolved = 1, resolved_by = ?, resolved_at = ?
+			 WHERE id = ? AND suggestion_state = 'pending'`,
+			state, userID(r), now(), threadID,
+		)
+		if err != nil {
+			httpError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		if n, _ := result.RowsAffected(); n == 0 {
+			httpError(w, http.StatusConflict, "no pending suggestion")
+			return
+		}
+		s.hub.notify(thread.DocID)
+		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
+func isDuplicateColumn(err error) bool {
+	return err != nil && strings.Contains(err.Error(), "duplicate column")
 }

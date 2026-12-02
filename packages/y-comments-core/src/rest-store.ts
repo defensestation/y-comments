@@ -1,5 +1,5 @@
 import { fromBase64, toBase64 } from "./base64.js";
-import { AllowAllThreadStoreAuth, type ThreadStore, type ThreadStoreAuth } from "./store.js";
+import { AllowAllThreadStoreAuth, type CreateThreadInput, type ThreadStore, type ThreadStoreAuth } from "./store.js";
 import type { Anchor, Comment, CommentBody, Thread } from "./types.js";
 
 /** Anchor as it crosses the wire: relative positions are base64 strings. */
@@ -67,6 +67,10 @@ export interface RestThreadStoreOptions {
  *   POST   {base}/threads/{id}/comments/{cid}/reactions  { emoji }
  *   DELETE {base}/threads/{id}/comments/{cid}/reactions/{emoji}
  *   PATCH  {base}/threads/{id}/anchor           { anchor }        (optional, self-heal)
+ *   POST   {base}/threads/{id}/suggestion/accept | /reject      (suggested edits)
+ *
+ * createThread sends `suggestion: { replacement }` when opening a suggested
+ * edit, and threads carry `suggestion: { replacement, state }` back.
  *
  * All authorization is server-side; the client `auth` gates UI only.
  */
@@ -101,10 +105,11 @@ export class RestThreadStore implements ThreadStore {
     return dtos.map(threadFromDTO);
   }
 
-  async createThread(input: { docId: string; anchor: Anchor; body: CommentBody }): Promise<Thread> {
+  async createThread(input: CreateThreadInput): Promise<Thread> {
     const dto = await this.request<ThreadDTO>("POST", `/docs/${encodeURIComponent(input.docId)}/threads`, {
       anchor: anchorToDTO(input.anchor),
       body: input.body,
+      ...(input.suggestion && { suggestion: input.suggestion }),
     });
     this.refreshSubscribers();
     return threadFromDTO(dto);
@@ -145,6 +150,16 @@ export class RestThreadStore implements ThreadStore {
 
   async resolveThread(input: { threadId: string }): Promise<void> {
     await this.request("POST", `/threads/${encodeURIComponent(input.threadId)}/resolve`);
+    this.refreshSubscribers();
+  }
+
+  async acceptSuggestion(input: { threadId: string }): Promise<void> {
+    await this.request("POST", `/threads/${encodeURIComponent(input.threadId)}/suggestion/accept`);
+    this.refreshSubscribers();
+  }
+
+  async rejectSuggestion(input: { threadId: string }): Promise<void> {
+    await this.request("POST", `/threads/${encodeURIComponent(input.threadId)}/suggestion/reject`);
     this.refreshSubscribers();
   }
 
