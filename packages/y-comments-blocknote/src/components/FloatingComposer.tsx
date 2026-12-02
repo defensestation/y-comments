@@ -16,7 +16,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
 import { useComments } from "../context.js";
-import { MAX_REPLACEMENT_LENGTH, canSuggestOn } from "../suggestion.js";
+import { canSuggestOn } from "../suggestion.js";
 import { OFFSCREEN_RECT } from "./floating-utils.js";
 
 /**
@@ -31,7 +31,7 @@ import { OFFSCREEN_RECT } from "./floating-utils.js";
  * a suggested edit. An editor applies it later, from the thread.
  */
 export function FloatingComposer() {
-  const { editor, store, docId, composer, closeComposer, selectThread } = useComments();
+  const { editor, store, docId, composer, closeComposer, selectThread, maxReplacementLength } = useComments();
   const [text, setText] = useState("");
   const [replacement, setReplacement] = useState("");
   const [quoted, setQuoted] = useState("");
@@ -220,7 +220,7 @@ export function FloatingComposer() {
               aria-label="Suggested text"
               placeholder="Leave empty to suggest deleting it"
               value={replacement}
-              maxLength={MAX_REPLACEMENT_LENGTH}
+              maxLength={maxReplacementLength}
               onChange={(e) => setReplacement(e.target.value)}
               onKeyDown={onTextareaKeyDown}
               rows={2}

@@ -123,7 +123,9 @@ and the editor makes the change.
 - **Suggest:** `<CreateSuggestionButton />` in the formatting toolbar (or
   `openComposer("suggest")`) opens the composer prefilled with the selected
   text; the author changes it and may add why. An empty replacement suggests
-  deleting the text. Selections must stay within one block.
+  deleting the text. Selections must stay within one block. Cap the new
+  text with `<CommentsProvider maxReplacementLength={…}>` to match your
+  backend (default 4000).
 - **Show:** pending suggestions are highlighted with
   `y-comments-highlight y-comments-suggestion`; `ThreadBody` shows the old
   text struck through, the new text after it, and Accept / Reject.

@@ -2,6 +2,9 @@
   "name": "y-comments",
   "description": "Decoration-anchored comments for Yjs-backed editors. Monorepo for @defensestation/y-comments-core, @defensestation/y-comments-prosemirror and @defensestation/y-comments-blocknote.",
   "private": true,
+  "engines": {
+    "node": "^22.22.2 || ^24.15.0 || >=26.0.0"
+  },
   "type": "module",
   "workspaces": [
     "packages/*",
