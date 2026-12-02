@@ -73,11 +73,13 @@ export class OptimisticThreadStore implements ThreadStore {
     if (base.updateAnchor) {
       this.updateAnchor = (input) => this.base.updateAnchor!(input);
     }
+    // Deciding a suggestion is not optimistic: the backend often refuses it
+    // (who may edit, or a document locked for review), and an accept edits
+    // the document once confirmed. Showing it decided first would hide the
+    // suggestion, then bring it back with the refusal.
     if (base.acceptSuggestion && base.rejectSuggestion) {
-      this.acceptSuggestion = (input) =>
-        this.run(this.decideOp(input.threadId, "accepted"), () => this.base.acceptSuggestion!(input));
-      this.rejectSuggestion = (input) =>
-        this.run(this.decideOp(input.threadId, "rejected"), () => this.base.rejectSuggestion!(input));
+      this.acceptSuggestion = (input) => this.base.acceptSuggestion!(input);
+      this.rejectSuggestion = (input) => this.base.rejectSuggestion!(input);
     }
   }
 
@@ -336,19 +338,6 @@ export class OptimisticThreadStore implements ThreadStore {
                 resolvedAt: resolved ? at : undefined,
               }
         ),
-    };
-  }
-
-  private decideOp(threadId: string, state: "accepted" | "rejected"): PendingOp {
-    const resolve = this.resolveOp(threadId, true);
-    return {
-      confirmed: false,
-      apply: (threads) =>
-        resolve
-          .apply(threads)
-          .map((t) =>
-            t.id !== threadId || !t.suggestion ? t : { ...t, suggestion: { ...t.suggestion, state } }
-          ),
     };
   }
 

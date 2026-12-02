@@ -50,7 +50,7 @@ describe("suggested edits", () => {
     expect(deletion.suggestion).toEqual({ replacement: "", state: "pending" });
   });
 
-  it("is passed through the push and optimistic wrappers, optimistically", async () => {
+  it("is passed through the push and optimistic wrappers, decided by the server only", async () => {
     const base = new InMemoryThreadStore({ userId: "alice" });
     const pushed = new PushThreadStore(base, () => () => {});
     const store = new OptimisticThreadStore(pushed, { userId: "alice" });
@@ -66,12 +66,35 @@ describe("suggested edits", () => {
     });
 
     const decided = store.rejectSuggestion!({ threadId: thread.id });
-    // the overlay shows the decision before the base answers
-    const optimistic = emissions.at(-1)!.find((t) => t.id === thread.id)!;
-    expect(optimistic.suggestion?.state).toBe("rejected");
-    expect(optimistic.resolved).toBe(true);
+    // nothing shows it decided until the server has
+    expect(emissions.at(-1)!.find((t) => t.id === thread.id)!.suggestion?.state).toBe("pending");
     await decided;
     expect((await base.getThreads("doc1"))[0].suggestion?.state).toBe("rejected");
+    unsubscribe();
+  });
+
+  it("leaves a refused decision pending, in every emission", async () => {
+    const base = new InMemoryThreadStore({ userId: "alice" });
+    base.acceptSuggestion = async () => {
+      throw new Error("permission denied");
+    };
+    const store = new OptimisticThreadStore(new PushThreadStore(base, () => () => {}), { userId: "alice" });
+    const emissions: Thread[][] = [];
+    const unsubscribe = store.subscribe("doc1", (threads) => emissions.push(threads));
+    const thread = await store.createThread({
+      docId: "doc1",
+      anchor,
+      body: { text: "why" },
+      suggestion: { replacement: "red fox" },
+    });
+    const before = emissions.length;
+
+    await expect(store.acceptSuggestion!({ threadId: thread.id })).rejects.toThrow("permission denied");
+    for (const threads of emissions.slice(before)) {
+      const shown = threads.find((t) => t.id === thread.id)!;
+      expect(shown.suggestion?.state).toBe("pending");
+      expect(shown.resolved).toBe(false);
+    }
     unsubscribe();
   });
 
